@@ -1,10 +1,23 @@
-function! s:open_scratch_menu(options, callback_func) abort
+function! s:open_scratch_menu(matching_options, options, callback_func) abort
     let l:origin_winid = win_getid()
 
     if exists('g:scratch_menu') && win_id2win(g:scratch_menu.scratch_winid) > 0
         call CloseScratchWindow(0)
     endif
     botright new
+
+    let g:scratch_menu = {
+        \ 'origin_winid': l:origin_winid,
+        \ 'scratch_winid': win_getid(),
+        \ 'options': s:initialize_options(a:options),
+        \ 'filtered_options': [],
+        \ 'matching_options': {'pattern': a:matching_options[0],
+        \                      'use_word_boundary': a:matching_options[1]},
+        \ 'callback_func': a:callback_func,
+        \ 'state': {"max_len": -1,
+        \           "one_line_per_file": 0,
+        \           "use_full_filepaths": 0}
+        \ }
 
     setlocal filetype=mypopup
     setlocal buftype=nofile
@@ -18,17 +31,6 @@ function! s:open_scratch_menu(options, callback_func) abort
     setlocal number
     setlocal relativenumber
     setlocal cursorline
-
-    let g:scratch_menu = {
-        \ 'origin_winid': l:origin_winid,
-        \ 'scratch_winid': win_getid(),
-        \ 'options': s:initialize_options(a:options),
-        \ 'filtered_options': [],
-        \ 'callback_func': a:callback_func,
-        \ 'state': {"max_len": -1,
-        \           "one_line_per_file": 0,
-        \           "use_full_filepaths": 0}
-        \ }
 
     call UpdateMenu()
 
@@ -47,7 +49,7 @@ endfunction
 
 function! s:initialize_options(options) abort
     function! s:build_option(_, val) abort
-        let l:matches = matchlist(a:val, '\v^([^:]*/([^:/]+)):([0-9]+):%([0-9]+:)?(.*)')
+        let l:matches = matchlist(a:val, '\v^(%([^:]*/)?([^:/]+)):([0-9]+):%([0-9]+:)?(.*)')
         return {
             \ 'full_option': a:val,
             \ 'full_filepath': l:matches[1],
@@ -137,21 +139,23 @@ function! s:scratch_open_file(option_str) abort
     if file_location.line
         call cursor(file_location.line, file_location.column)
     endif
+    normal! zz
 endfunction
 
-function! FindUsages(pattern, extra_flags) abort
+function! FindUsages(pattern, use_word_boundary) abort
     let l:command = ""
+    let l:extra_flags = a:use_word_boundary ? '-w ' : ''
     if executable('rg')
-        let l:command = "rg --hidden --vimgrep -F " . a:extra_flags . " " . shellescape(a:pattern)
+        let l:command = "rg --hidden --vimgrep -F " . l:extra_flags . shellescape(a:pattern)
     else
-        let l:command = "grep -FInr " . a:extra_flags . " " . shellescape(a:pattern)
+        let l:command = "grep -FInr " . l:extra_flags . shellescape(a:pattern)
     endif
     let l:options = systemlist(l:command)
     if empty(l:options)
         throw 'Could not find matches for pattern: ' . a:pattern
     endif
     echom ' ' . l:command
-    call s:open_scratch_menu(l:options, function('s:scratch_open_file'))
+    call s:open_scratch_menu([a:pattern, a:use_word_boundary], l:options, function('s:scratch_open_file'))
 endfunction
 
 
@@ -165,6 +169,15 @@ function! s:apply_basic_syntax_highlighting() abort
 
     syntax match MyPopupColNr /\v[0-9]+\ze:/ contained
     highlight link MyPopupColNr Constant
+
+    let l:match_pattern = ''
+    if g:scratch_menu.matching_options.use_word_boundary
+        let l:match_pattern = '\V\<' .  escape(g:scratch_menu.matching_options.pattern, '/') . '\>'
+    else
+        let l:match_pattern = '\V' .  escape(g:scratch_menu.matching_options.pattern, '/')
+    endif
+    execute 'syntax match MyPopupMatch /' . l:match_pattern . '/'
+    highlight link MyPopupMatch Function
 endfunction
 
 function! s:setup_footer_update() abort

@@ -33,6 +33,7 @@ let g:netrw_winsize=-40
 let g:netrw_bufsettings="noma nomod nonu nobl nowrap ro rnu"
 nnoremap <leader>t :Lexplore<cr>
 nnoremap <leader>ct :execute ':Lexplore ' . expand('%:p:h')<cr>
+nnoremap <leader>ce :e <c-r>=expand('%:h')<cr>/
 
 set tabstop=4
 set softtabstop=4
@@ -99,8 +100,8 @@ nnoremap <leader>m :marks abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ<c
 nnoremap <leader>/ :grep<space>
 nnoremap <leader>cc :e ~/.vimrc<cr>
 nnoremap <leader>cr :w<cr>:source %<cr>
-"nnoremap <silent> gu :call FindUsages(expand('<cword>'), '-w')<cr>zz
-"vnoremap <silent> gu "zy:call FindUsages(getreg('z'), '')<cr>zz
+"nnoremap <silent> gu :call FindUsages(expand('<cword>'), 1)<cr>
+"vnoremap <silent> gu "zy:call FindUsages(getreg('z'), 0)<cr>zz
 " map kl to Esc
 inoremap kl <Esc>
 
