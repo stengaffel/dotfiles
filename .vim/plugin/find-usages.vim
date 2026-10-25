@@ -193,9 +193,6 @@ function! s:setup_footer_update() abort
     endfunction
     autocmd CursorMoved <buffer> call s:update_footer()
 endfunction
-augroup mypopup_footer_update
-    autocmd!
-augroup END
 
 augroup mypopup_augroup
     autocmd!
