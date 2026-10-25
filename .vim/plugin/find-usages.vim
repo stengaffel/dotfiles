@@ -93,10 +93,14 @@ function! UpdateMenu() abort
     let g:scratch_menu.filtered_options = deepcopy(l:options)
     call map(l:options, function('s:format_line'))
 
+    let l:current_line = line('.')
+
     setlocal modifiable noreadonly
     call deletebufline('%', 2, '$')
     call setline(1, l:options)
     setlocal nomodifiable readonly
+
+    call cursor(l:current_line, 0)
 endfunction
 
 function! CloseScratchWindow(return_to_origin) abort
