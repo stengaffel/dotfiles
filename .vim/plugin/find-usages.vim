@@ -60,7 +60,6 @@ function! s:open_scratch_menu(matching_options, options, callback_func) abort
     endfunction
     nnoremap <buffer> <silent> f :call <SID>toggle_menu_options(1, 0)<cr>
     nnoremap <buffer> <silent> p :call <SID>toggle_menu_options(0, 1)<cr>
-    echom len(s:sessions) . ', ' . len(s:scratch2origin)
 endfunction
 
 function! s:initialize_options(options) abort
@@ -192,15 +191,6 @@ endfunction
 
 " ========== AUTO COMMANDS ==========
 function! s:apply_basic_syntax_highlighting() abort
-    syntax match MyPopupFileName /\v^\zs[^:]+/ nextgroup=MyPopupLineNr
-    highlight link MyPopupFileName Boolean
-
-    syntax match MyPopupLineNr /\v:[0-9]+:/ contained nextgroup=MyPopupColNr
-    highlight link MyPopupLineNr String
-
-    syntax match MyPopupColNr /\v[0-9]+\ze:/ contained
-    highlight link MyPopupColNr Constant
-
     let l:match_pattern = ''
     if s:sessions[s:scratch2origin[win_getid()]].matching_options.use_word_boundary
         let l:match_pattern = '\V\<' . escape(
@@ -211,6 +201,15 @@ function! s:apply_basic_syntax_highlighting() abort
     endif
     execute 'syntax match MyPopupMatch /' . l:match_pattern . '/'
     highlight link MyPopupMatch Function
+
+    syntax match MyPopupFileName /\v^\zs[^:]+/ nextgroup=MyPopupLineNr
+    highlight link MyPopupFileName Boolean
+
+    syntax match MyPopupLineNr /\v:[0-9]+:/ contained nextgroup=MyPopupColNr
+    highlight link MyPopupLineNr String
+
+    syntax match MyPopupColNr /\v[0-9]+\ze:/ contained
+    highlight link MyPopupColNr Constant
 endfunction
 
 function! s:setup_footer_update() abort
