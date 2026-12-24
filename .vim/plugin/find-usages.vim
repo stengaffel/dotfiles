@@ -140,7 +140,6 @@ function! s:submit_selection() abort
     let l:Callback = l:session.callback_func
 
     if win_gotoid(l:session.origin_winid)
-        "call win_execute(l:session.scratch_winid, 'bwipeout!')
         call s:close_scratch_window(0)
         call l:Callback(l:selection.full_option)
     endif
@@ -214,7 +213,8 @@ endfunction
 
 function! s:setup_footer_update() abort
     function! s:update_footer() abort
-        let &l:statusline = '%#HLStatusLineNormal# ' .
+        let l:hlgroup = hlexists('HLStatusLineNormal') ? 'HLStatusLineNormal' : 'Normal'
+        let &l:statusline = '%#' . l:hlgroup . '# ' .
             \ s:sessions[s:scratch2origin[win_getid()]].filtered_options[line('.')-1].full_filepath
             \ . '%=   %5.l/%L %P, %3.c '
         redrawstatus
