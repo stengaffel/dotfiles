@@ -1,14 +1,19 @@
+let s:sessions = get(s:, 'sessions', {})
+let s:scratch2origin = get(s:, 'scratch2origin', {})
+
 function! s:open_scratch_menu(matching_options, options, callback_func) abort
     let l:origin_winid = win_getid()
 
-    if exists('g:scratch_menu') && win_id2win(g:scratch_menu.scratch_winid) > 0
-        call CloseScratchWindow(0)
+    if has_key(s:sessions, l:origin_winid)
+            \ && win_id2win(s:sessions[l:origin_winid].scratch_winid) > 0
+        call s:close_scratch_window(0)
     endif
     botright new
 
-    let g:scratch_menu = {
+    let l:scratch_winid = win_getid()
+    let s:sessions[l:origin_winid] = {
         \ 'origin_winid': l:origin_winid,
-        \ 'scratch_winid': win_getid(),
+        \ 'scratch_winid': l:scratch_winid,
         \ 'options': s:initialize_options(a:options),
         \ 'filtered_options': [],
         \ 'matching_options': {'pattern': a:matching_options[0],
@@ -18,6 +23,7 @@ function! s:open_scratch_menu(matching_options, options, callback_func) abort
         \           "one_line_per_file": 0,
         \           "use_full_filepaths": 0}
         \ }
+    let s:scratch2origin[l:scratch_winid] = l:origin_winid
 
     setlocal filetype=mypopup
     setlocal buftype=nofile
@@ -32,19 +38,29 @@ function! s:open_scratch_menu(matching_options, options, callback_func) abort
     setlocal relativenumber
     setlocal cursorline
 
-    call UpdateMenu()
+    call s:update_menu()
 
     let l:height = max([20, min([len(a:options), 30])])
     execute 'resize ' . l:height
 
-    nnoremap <buffer> <silent> <cr> :call SubmitSelection()<cr>
-    nnoremap <buffer> <silent> q :call CloseScratchWindow(1)<cr>
-    nnoremap <buffer> <silent> f
-        \ :let g:scratch_menu.state.one_line_per_file = (g:scratch_menu.state.one_line_per_file+1) % 2 \|
-        \ :call UpdateMenu()<cr>
-    nnoremap <buffer> <silent> p
-        \ :let g:scratch_menu.state.use_full_filepaths = (g:scratch_menu.state.use_full_filepaths+1) % 2 \|
-        \ :call UpdateMenu()<cr>
+    nnoremap <buffer> <silent> <cr> :call <SID>submit_selection()<cr>
+    nnoremap <buffer> <silent> q :call <SID>close_scratch_window(1)<cr>
+
+    function! s:toggle_menu_options(one_line_per_file, use_full_filepaths) abort
+        let l:origin_winid = s:scratch2origin[win_getid()]
+        if a:one_line_per_file
+            let s:sessions[l:origin_winid].state.one_line_per_file =
+                \ !s:sessions[l:origin_winid].state.one_line_per_file
+        endif
+        if a:use_full_filepaths
+            let s:sessions[l:origin_winid].state.use_full_filepaths =
+                \ !s:sessions[l:origin_winid].state.use_full_filepaths
+        endif
+        call s:update_menu()
+    endfunction
+    nnoremap <buffer> <silent> f :call <SID>toggle_menu_options(1, 0)<cr>
+    nnoremap <buffer> <silent> p :call <SID>toggle_menu_options(0, 1)<cr>
+    echom len(s:sessions) . ', ' . len(s:scratch2origin)
 endfunction
 
 function! s:initialize_options(options) abort
@@ -66,19 +82,23 @@ function! s:initialize_options(options) abort
     return l:new_options
 endfunction
 
-function! UpdateMenu() abort
+function! s:update_menu() abort
+    let l:winid = win_getid()
+    let l:origin_winid = has_key(s:sessions, l:winid) ? l:winid : s:scratch2origin[l:winid]
     let s:location_format_pattern = '\v([^:/]+:%([0-9]+:){1,2})'
-    if g:scratch_menu.state.use_full_filepaths
+    if s:sessions[l:origin_winid].state.use_full_filepaths
         let s:location_format_pattern = '\v^([^:]+:%([0-9]+:){1,2})'
     endif
     function! s:format_line(idx, val) abort
         let matches = matchlist(a:val.full_option, s:location_format_pattern . '(.*)')
-        return printf('%-' . (g:scratch_menu.state.max_len+1) . 's', matches[1]) . trim(matches[2])
+        return printf('%-' . (s:sessions[s:scratch2origin[win_getid()]].state.max_len+1) . 's',
+            \ matches[1]) . trim(matches[2])
     endfunction
-    let g:scratch_menu.state.max_len = max(map(copy(g:scratch_menu.options), {idx, val ->
-        \ strdisplaywidth(matchstr(val.full_option, s:location_format_pattern))}))
-    let l:options = copy(g:scratch_menu.options)
-    if g:scratch_menu.state.one_line_per_file
+    let s:sessions[l:origin_winid].state.max_len =
+        \ max(map(copy(s:sessions[l:origin_winid].options), {idx, val -> strdisplaywidth(
+        \ matchstr(val.full_option, s:location_format_pattern))}))
+    let l:options = copy(s:sessions[l:origin_winid].options)
+    if s:sessions[l:origin_winid].state.one_line_per_file
         function! s:filter_duplicate_filepaths(seen, val) abort
             let l:key = string(a:val.full_filepath)
             if has_key(a:seen, l:key)
@@ -90,7 +110,7 @@ function! UpdateMenu() abort
         let l:seen_filepaths = {}
         call filter(l:options, {_, val -> s:filter_duplicate_filepaths(l:seen_filepaths, val)})
     endif
-    let g:scratch_menu.filtered_options = deepcopy(l:options)
+    let s:sessions[l:origin_winid].filtered_options = deepcopy(l:options)
     call map(l:options, function('s:format_line'))
 
     let l:current_line = line('.')
@@ -103,20 +123,26 @@ function! UpdateMenu() abort
     call cursor(l:current_line, 0)
 endfunction
 
-function! CloseScratchWindow(return_to_origin) abort
+function! s:close_scratch_window(return_to_origin) abort
+    let l:winid = win_getid()
+    let l:origin_winid = has_key(s:sessions, l:winid) ? l:winid : s:scratch2origin[l:winid]
     if a:return_to_origin
-        call win_gotoid(g:scratch_menu.origin_winid)
+        call win_gotoid(s:sessions[l:origin_winid].origin_winid)
     endif
-    call win_execute(g:scratch_menu.scratch_winid, 'bwipeout!')
+    call win_execute(s:sessions[l:origin_winid].scratch_winid, 'bwipeout!')
+    call remove(s:scratch2origin, s:sessions[l:origin_winid].scratch_winid)
+    call remove(s:sessions, l:origin_winid)
 endfunction
 
-function! SubmitSelection() abort
+function! s:submit_selection() abort
+    let l:session = s:sessions[s:scratch2origin[win_getid()]]
     let l:line = line('.')
-    let l:selection = g:scratch_menu.filtered_options[l:line - 1]
-    let l:Callback = g:scratch_menu.callback_func
+    let l:selection = l:session.filtered_options[l:line - 1]
+    let l:Callback = l:session.callback_func
 
-    if win_gotoid(g:scratch_menu.origin_winid)
-        call win_execute(g:scratch_menu.scratch_winid, 'bwipeout!')
+    if win_gotoid(l:session.origin_winid)
+        "call win_execute(l:session.scratch_winid, 'bwipeout!')
+        call s:close_scratch_window(0)
         call l:Callback(l:selection.full_option)
     endif
 endfunction
@@ -159,7 +185,8 @@ function! FindUsages(pattern, use_word_boundary) abort
         throw 'Could not find matches for pattern: ' . a:pattern
     endif
     echom ' ' . l:command
-    call s:open_scratch_menu([a:pattern, a:use_word_boundary], l:options, function('s:scratch_open_file'))
+    call s:open_scratch_menu([a:pattern, a:use_word_boundary], l:options,
+        \ function('s:scratch_open_file'))
 endfunction
 
 
@@ -175,10 +202,12 @@ function! s:apply_basic_syntax_highlighting() abort
     highlight link MyPopupColNr Constant
 
     let l:match_pattern = ''
-    if g:scratch_menu.matching_options.use_word_boundary
-        let l:match_pattern = '\V\<' .  escape(g:scratch_menu.matching_options.pattern, '/') . '\>'
+    if s:sessions[s:scratch2origin[win_getid()]].matching_options.use_word_boundary
+        let l:match_pattern = '\V\<' . escape(
+            \ s:sessions[s:scratch2origin[win_getid()]].matching_options.pattern, '/') . '\>'
     else
-        let l:match_pattern = '\V' .  escape(g:scratch_menu.matching_options.pattern, '/')
+        let l:match_pattern = '\V' . escape(
+            \ s:sessions[s:scratch2origin[win_getid()]].matching_options.pattern, '/')
     endif
     execute 'syntax match MyPopupMatch /' . l:match_pattern . '/'
     highlight link MyPopupMatch Function
@@ -186,8 +215,8 @@ endfunction
 
 function! s:setup_footer_update() abort
     function! s:update_footer() abort
-        let &l:statusline = '%#HLStatusLineNormal# '
-            \ . g:scratch_menu.filtered_options[line('.')-1].full_filepath
+        let &l:statusline = '%#HLStatusLineNormal# ' .
+            \ s:sessions[s:scratch2origin[win_getid()]].filtered_options[line('.')-1].full_filepath
             \ . '%=   %5.l/%L %P, %3.c '
         redrawstatus
     endfunction
